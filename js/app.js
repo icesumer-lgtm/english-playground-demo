@@ -133,6 +133,79 @@
     return { html: notFound() };
   }
 
+  function initGrowthAtlas() {
+    const map = document.getElementById('growth-map');
+    if (!map) return;
+    let drag = null;
+
+    map.addEventListener('pointerdown', (event) => {
+      const pin = event.target.closest('.growth-photo-pin');
+      if (!pin || event.button !== 0) return;
+      drag = {
+        pin,
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        originX: parseFloat(pin.style.left) || 50,
+        originY: parseFloat(pin.style.top) || 50,
+        moved: false
+      };
+      pin.setPointerCapture?.(event.pointerId);
+      pin.classList.add('dragging');
+    });
+
+    map.addEventListener('pointermove', (event) => {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      const dx = event.clientX - drag.startX;
+      const dy = event.clientY - drag.startY;
+      if (!drag.moved && Math.hypot(dx, dy) > 5) {
+        drag.moved = true;
+        drag.pin.dataset.justDragged = '1';
+      }
+      if (!drag.moved) return;
+      const rect = map.getBoundingClientRect();
+      const x = Math.max(9, Math.min(91, drag.originX + (dx / rect.width) * 100));
+      const y = Math.max(12, Math.min(88, drag.originY + (dy / rect.height) * 100));
+      drag.pin.style.left = `${x.toFixed(2)}%`;
+      drag.pin.style.top = `${y.toFixed(2)}%`;
+      event.preventDefault();
+    }, { passive: false });
+
+    function finishDrag(event, cancelled = false) {
+      if (!drag || (event.pointerId != null && event.pointerId !== drag.pointerId)) return;
+      const { pin, moved } = drag;
+      const photoId = pin.dataset.photoId;
+      pin.classList.remove('dragging');
+      if (!cancelled) {
+        pin.dataset.suppressClick = '1';
+        if (moved) {
+          const x = parseFloat(pin.style.left);
+          const y = parseFloat(pin.style.top);
+          store.state.growthPhotoLayout[photoId] = { x, y };
+          store.save();
+        } else {
+          openGrowthPhoto(photoId);
+        }
+        setTimeout(() => { delete pin.dataset.suppressClick; }, 120);
+      }
+      drag = null;
+    }
+
+    map.addEventListener('pointerup', finishDrag);
+    map.addEventListener('pointercancel', (event) => finishDrag(event, true));
+    map.addEventListener('click', (event) => {
+      const pin = event.target.closest('.growth-photo-pin');
+      if (pin?.dataset.justDragged === '1' || pin?.dataset.suppressClick === '1') {
+        event.preventDefault();
+        event.stopPropagation();
+        setTimeout(() => {
+          delete pin.dataset.justDragged;
+          delete pin.dataset.suppressClick;
+        }, 0);
+      }
+    }, true);
+  }
+
   function render() {
     const path = currentPath();
     const result = resolveRoute(path);
@@ -155,6 +228,7 @@
       if (active) link.setAttribute('aria-current', 'page');
     });
     document.title = `English Playground · ${ROLE_META[store.state.session.role].label}`;
+    if (path === '/parent/growth') initGrowthAtlas();
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
@@ -402,6 +476,28 @@
     });
   }
 
+  function openGrowthPhoto(photoId) {
+    const photo = store.state.growthPhotos.find((item) => item.id === photoId);
+    const src = window.EP.parentViews.safePhotoSrc(photo);
+    if (!photo || !src) {
+      ui.toast('照片暂不可用', 'error');
+      return;
+    }
+    ui.openModal({
+      title: photo.caption || '成长瞬间',
+      size: 'lg',
+      body: `
+        <img class="lightbox-image" src="${esc(src)}" alt="${esc(photo.caption || '成长照片')}" />
+        <div class="lightbox-caption">
+          <strong>${esc(photo.activityTitle || '我的探索记录')}</strong>
+          <span>${photo.takenAt ? ui.fmtDate(photo.takenAt, true) : '上传于本次演示'}</span>
+        </div>`,
+      footer: `
+        ${photo.custom ? `<button class="btn btn-danger-ghost" data-action="delete-growth-photo" data-id="${esc(photo.id)}">移除这张照片</button>` : ''}
+        <button class="btn btn-primary" data-action="modal-close">关闭</button>`
+    });
+  }
+
   function openGuide() {
     ui.openModal({
       title: 'Demo 演示指南',
@@ -441,6 +537,28 @@
     try {
       switch (action) {
         case 'open-guide': openGuide(); break;
+        case 'open-growth-photo': openGrowthPhoto(id); break;
+        case 'reset-photo-layout': {
+          store.state.growthPhotoLayout = {};
+          rerender('照片位置已复原');
+          break;
+        }
+        case 'delete-growth-photo': {
+          const photo = store.state.growthPhotos.find((item) => item.id === id);
+          const ok = await ui.confirmDialog({
+            title: '移除这张照片？',
+            message: `将从本机成长地图中删除“${photo?.caption || '这张照片'}”，此操作不可撤销。`,
+            confirmText: '移除',
+            danger: true
+          });
+          if (!ok) break;
+          store.state.growthPhotos = store.state.growthPhotos.filter((item) => item.id !== id);
+          delete store.state.growthPhotoLayout[id];
+          store.save();
+          ui.closeModal();
+          rerender('照片已移除');
+          break;
+        }
         case 'reset-demo': {
           const ok = await ui.confirmDialog({ title: '重置演示数据？', message: '当前浏览器中的报名、签到、任务和审核修改都会恢复为初始数据。', confirmText: '重置', danger: true });
           if (ok) {
@@ -1162,7 +1280,7 @@
     }
   }
 
-  function handleChange(event) {
+  async function handleChange(event) {
     const target = event.target;
     if (target.id === 'role-switch') {
       store.state.session.role = target.value;
@@ -1205,6 +1323,46 @@
       return;
     }
 
+    if (target.id === 'growth-photo-upload') {
+      const files = Array.from(target.files || []).filter((file) => file.type.startsWith('image/')).slice(0, 6);
+      if (!files.length) {
+        ui.toast('请选择图片文件', 'error');
+        return;
+      }
+      try {
+        ui.toast(`正在处理 ${files.length} 张照片…`);
+        const startIndex = store.state.growthPhotos.length;
+        const added = [];
+        for (let index = 0; index < files.length; index += 1) {
+          const src = await ui.compressImage(files[index], 1100, 0.74);
+          const serial = startIndex + index;
+          added.push({
+            id: store.uid('gp'),
+            src,
+            caption: '我的成长瞬间',
+            activityTitle: '上传的探索照片',
+            takenAt: store.nowIso(),
+            x: 38 + (serial % 4) * 9,
+            y: 42 + (serial % 3) * 12,
+            rotation: serial % 2 ? 4 : -5,
+            custom: true
+          });
+        }
+        store.state.growthPhotos.push(...added);
+        if (!store.save()) {
+          store.state.growthPhotos.splice(startIndex);
+          ui.toast('浏览器存储空间不足，照片未保存；请移除部分旧照片后重试', 'error');
+          return;
+        }
+        ui.toast(`已添加 ${added.length} 张照片，可拖动排列`);
+        render();
+      } catch (error) {
+        console.error(error);
+        ui.toast(error.message || '照片处理失败', 'error');
+      }
+      return;
+    }
+
     if (target.matches('input[type="file"][name="photo"]')) {
       const wrapper = target.closest('form');
       const name = target.files?.[0]?.name;
@@ -1227,5 +1385,9 @@
   }
 
   window.EP.app = { render, navigate };
-  document.addEventListener('DOMContentLoaded', init);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
 })();

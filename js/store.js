@@ -26,6 +26,12 @@
 
   let state = load();
   if (!Array.isArray(state.headcounts)) state.headcounts = [];
+  if (!Array.isArray(state.growthPhotos)) {
+    state.growthPhotos = window.EP.data.seed().growthPhotos;
+  }
+  if (!state.growthPhotoLayout || typeof state.growthPhotoLayout !== 'object') {
+    state.growthPhotoLayout = {};
+  }
   state.registrations.forEach((registration) => {
     if (!registration.feeStatus) registration.feeStatus = 'paid';
     if (registration.feeAmount == null) registration.feeAmount = 0;

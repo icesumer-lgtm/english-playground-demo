@@ -427,6 +427,91 @@
     `;
   }
 
+  function safePhotoSrc(photo) {
+    const src = String(photo?.src || '');
+    return /^(assets\/photos\/|data:image\/(jpeg|png|webp);base64,)/.test(src) ? src : '';
+  }
+
+  function growthAtlas() {
+    const photos = store.state.growthPhotos || [];
+    const layout = store.state.growthPhotoLayout || {};
+    const map = window.EP.hangzhouMap || { width: 1000, height: 700, paths: [], labels: [] };
+    const mapPaths = map.paths.map((district) => `
+      <path class="map-district" d="${district.d}" data-district="${esc(district.name)}">
+        <title>${esc(district.name)}</title>
+      </path>`).join('');
+    const mapLabels = map.labels.map((label) => `
+      <text class="map-label" x="${label.x}" y="${label.y}" text-anchor="middle">${esc(label.name)}</text>`).join('');
+
+    const pins = photos.map((photo, index) => {
+      const position = layout[photo.id] || { x: photo.x ?? 50, y: photo.y ?? 50 };
+      const rotation = position.rotation ?? photo.rotation ?? 0;
+      const src = safePhotoSrc(photo);
+      return `
+        <div class="growth-photo-pin" data-photo-id="${esc(photo.id)}"
+             style="left:${Number(position.x)}%;top:${Number(position.y)}%;--rotation:${Number(rotation)}deg;z-index:${index + 2}">
+          <button type="button" class="polaroid" data-action="open-growth-photo" data-id="${esc(photo.id)}"
+                  aria-label="放大照片：${esc(photo.caption)}">
+            <span class="polaroid-image">${src ? `<img src="${esc(src)}" alt="${esc(photo.caption)}" draggable="false" />` : '<span class="photo-missing">照片暂不可用</span>'}</span>
+            <span class="polaroid-caption">${esc(photo.caption || '成长瞬间')}</span>
+          </button>
+        </div>`;
+    }).join('');
+
+    return `
+      <section class="growth-resume" aria-labelledby="growth-resume-title">
+        <div class="resume-head">
+          <div>
+            <div class="eyebrow">GROWTH ATLAS · HANGZHOU</div>
+            <h2 id="growth-resume-title">成长履历 <span>杭州探索地图</span></h2>
+            <p>把活动照片贴在地图上。拖动照片自由排列，点击照片放大；位置会保存在当前浏览器。</p>
+          </div>
+          <div class="resume-actions">
+            <label class="btn btn-primary btn-small upload-photo-btn">${ui.icon('camera', 16)} 上传照片
+              <input type="file" id="growth-photo-upload" accept="image/*" multiple hidden />
+            </label>
+            <button class="btn btn-secondary btn-small" data-action="reset-photo-layout">复原布局</button>
+          </div>
+        </div>
+        <div class="resume-summary">
+          <span><strong>杭州</strong>探索城市</span>
+          <span><strong>${photos.length}</strong>张照片</span>
+          <span><strong>3</strong>类场景</span>
+          <span class="resume-year">2026 · 秋 / 冬</span>
+        </div>
+        <div class="map-stage" id="growth-map">
+          <svg class="hangzhou-map" viewBox="0 0 ${map.width} ${map.height}" role="img" aria-label="杭州行政区地图">
+            <defs>
+              <filter id="map-shadow" x="-10%" y="-10%" width="120%" height="120%">
+                <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#244c3d" flood-opacity="0.08"/>
+              </filter>
+              <pattern id="map-dots" width="18" height="18" patternUnits="userSpaceOnUse">
+                <circle cx="1.4" cy="1.4" r="1.1" fill="#9cb7a8" opacity="0.32"/>
+              </pattern>
+            </defs>
+            <rect x="0" y="0" width="${map.width}" height="${map.height}" fill="url(#map-dots)"/>
+            <g filter="url(#map-shadow)">${mapPaths}</g>
+            <g class="map-labels">${mapLabels}</g>
+          </svg>
+          <div class="map-title-card">
+            <span class="map-kicker">MY HANGZHOU</span>
+            <strong>在真实世界里<br>留下英语足迹</strong>
+            <span class="map-compass">N ↑</span>
+          </div>
+          <div class="map-route-chip">
+            <span class="route-dot"></span>
+            自然观察 → 城市街区 → 博物馆
+          </div>
+          ${pins}
+          ${!photos.length ? '<div class="map-empty">还没有照片，点击“上传照片”开始布置成长地图。</div>' : ''}
+        </div>
+        <div class="resume-foot">
+          <span>${ui.icon('info', 14)} 示例照片来自 Unsplash；你上传的照片只保存在本机浏览器，不会上传到服务器。</span>
+          <span>拖拽排列 · 点击放大</span>
+        </div>
+      </section>`;
+  }
+
   function growth() {
     const regs = store.getCurrentParentRegistrations().filter((reg) =>
       store.getActivity(reg.activityId)?.status === 'completed' && reg.attendance === 'checked_out'
@@ -446,7 +531,8 @@
 
     return `
       ${ui.pageHead({ eyebrow: 'GROWTH', title: '小禾的成长手册', description: '这里记录真实场景中的参与和表达，不提供分数、排名或英语能力诊断。' })}
-      <section class="stats-grid">
+      ${growthAtlas()}
+      <section class="stats-grid three">
         ${ui.statCard('完成活动', `${items.length} 场`, '真实场景中的探索', 'calendar', 'green')}
         ${ui.statCard('任务记录', `${totalTasks} 项`, '文字、作品与合作', 'clipboard', 'amber')}
         ${ui.statCard('获得徽章', `${badges.filter((b) => b.earned).length} 枚`, '仅作为活动荣誉', 'star', 'blue')}
@@ -479,5 +565,5 @@
     `;
   }
 
-  window.EP.parentViews = { home, activities, detail, myActivities, tasks, growth };
+  window.EP.parentViews = { home, activities, detail, myActivities, tasks, growth, safePhotoSrc };
 })();

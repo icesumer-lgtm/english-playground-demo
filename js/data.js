@@ -570,6 +570,15 @@
       incidents,
       reviews,
       headcounts: [],
+      growthPhotos: [
+        { id: 'gp-forest', src: 'assets/photos/forest.jpg', caption: '林间小路', activityTitle: '公园自然观察', takenAt: at(-42, 10, 0), x: 20, y: 45, rotation: -7, custom: false },
+        { id: 'gp-flowers', src: 'assets/photos/leaves.jpg', caption: '找到金色的颜色', activityTitle: '自然颜色任务', takenAt: at(-35, 10, 0), x: 44, y: 21, rotation: 5, custom: false },
+        { id: 'gp-lake', src: 'assets/photos/lake.jpg', caption: '湖边的发现', activityTitle: '植物园小小观察家', takenAt: at(-21, 10, 0), x: 72, y: 23, rotation: -4, custom: false },
+        { id: 'gp-path', src: 'assets/photos/path.jpg', caption: '和同伴一起走完', activityTitle: '秋日街区探索', takenAt: at(-18, 10, 0), x: 25, y: 75, rotation: 4, custom: false },
+        { id: 'gp-city', src: 'assets/photos/city.jpg', caption: '第一次礼貌问路', activityTitle: '城市小小问路员', takenAt: at(-12, 14, 0), x: 51, y: 63, rotation: -6, custom: false },
+        { id: 'gp-museum', src: 'assets/photos/museum.jpg', caption: '博物馆里的细节', activityTitle: '博物馆奇妙细节', takenAt: at(-6, 10, 0), x: 77, y: 66, rotation: 6, custom: false }
+      ],
+      growthPhotoLayout: {},
       auditLogs,
       notifications: [],
       filters: { parentActivityQuery: '', parentTheme: '' }

@@ -202,6 +202,7 @@
   function toast(message, type = 'success') {
     const region = document.getElementById('toast-region');
     if (!region) return;
+    region.querySelectorAll('.toast').forEach((existing) => existing.remove());
     const item = document.createElement('div');
     item.className = `toast toast-${type}`;
     item.innerHTML = `${icon(type === 'error' ? 'alert' : 'checkCircle', 18)}<span>${esc(message)}</span>`;
